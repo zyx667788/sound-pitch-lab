@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>《声音的高低》尺子振动实验分析平台 | 教科版四年级科学</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link visually-hidden">跳至主要实验内容</a>
+
+  <!-- 顶部页眉 -->
+  <header class="lab-header">
+    <div class="header-inner">
+      <div class="brand-block">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="32" height="32" fill="none">
+            <rect x="2" y="2" width="32" height="32" rx="9" fill="url(#brandGrad)"/>
+            <path d="M7 18h4l3-8 4 16 4-11 3 3h4" stroke="#ffffff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <defs>
+              <linearGradient id="brandGrad" x1="2" y1="2" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#0284c7"/>
+                <stop offset="1" stop-color="#0369a1"/>
+              </linearGradient>
+            </defs>
+          </svg>
+        </div>
+        <div>
+          <p class="brand-eyebrow">教科版小学四年级科学 · 第一单元《声音》</p>
+          <h1 id="main-content" tabindex="-1">《声音的高低》尺子振动实验分析平台</h1>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <button type="button" id="btn-load-demo" class="btn btn-accent">
+          <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+            <path d="M10 2a8 8 0 1 0 0 16 8 8 0 0 0 0-16Zm-1.25 4.8a.75.75 0 0 1 1.15-.63l4.2 2.7a.75.75 0 0 1 0 1.26l-4.2 2.7a.75.75 0 0 1-1.15-.63V6.8Z"/>
+          </svg>
+          一键加载演示数据
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="lab-main">
+    <div id="live-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- 一、顶部实验控制栏 -->
+    <section class="control-bar card" aria-labelledby="control-bar-heading">
+      <h2 id="control-bar-heading" class="visually-hidden">实验参数设置与视频上传</h2>
+
+      <div class="control-grid">
+        <!-- 1. 小组选择与自定义 -->
+        <div class="control-group">
+          <label for="group-select" class="control-label">
+            <span class="step-badge" aria-hidden="true">1</span>
+            选择实验小组
+          </label>
+          <div class="group-input-row">
+            <select id="group-select" class="form-select" aria-describedby="group-hint">
+              <option value="第一组">第一组</option>
+              <option value="第二组">第二组</option>
+              <option value="第三组">第三组</option>
+              <option value="第四组">第四组</option>
+              <option value="第五组">第五组</option>
+              <option value="第六组">第六组</option>
+              <option value="第七组">第七组</option>
+              <option value="第八组">第八组</option>
+              <option value="__custom__">自定义小组名…</option>
+            </select>
+            <input
+              type="text"
+              id="group-custom-input"
+              class="form-input"
+              placeholder="输入小组名称（如：九组）"
+              aria-label="自定义小组名称"
+              maxlength="16"
+              hidden
+            >
+          </div>
+          <p id="group-hint" class="control-hint">各小组依次上传视频，自动记录并对比结果</p>
+        </div>
+
+        <!-- 2. 尺子伸出桌面长度 -->
+        <div class="control-group">
+          <span id="length-group-label" class="control-label">
+            <span class="step-badge" aria-hidden="true">2</span>
+            尺子伸出桌面长度
+          </span>
+          <div class="length-selector" role="group" aria-labelledby="length-group-label">
+            <button type="button" class="length-btn is-active" data-length="10" aria-pressed="true">
+              <span class="length-num">10 cm</span>
+              <span class="length-tag tag-high">短 · 音高</span>
+            </button>
+            <button type="button" class="length-btn" data-length="15" aria-pressed="false">
+              <span class="length-num">15 cm</span>
+              <span class="length-tag tag-mid">中 · 较高</span>
+            </button>
+            <button type="button" class="length-btn" data-length="20" aria-pressed="false">
+              <span class="length-num">20 cm</span>
+              <span class="length-tag tag-low">长 · 音低</span>
+            </button>
+          </div>
+          <p class="control-hint">上传前请先选好尺子伸出桌面的长度</p>
+        </div>
+
+        <!-- 3. 上传实验视频 -->
+        <div class="control-group control-upload">
+          <label for="video-upload-input" class="control-label">
+            <span class="step-badge" aria-hidden="true">3</span>
+            上传实验视频
+          </label>
+          <div id="upload-dropzone" class="upload-dropzone">
+            <input
+              type="file"
+              id="video-upload-input"
+              class="upload-file-input"
+              accept="video/*,.mp4,.mov,.webm,.m4v,.3gp"
+              aria-describedby="upload-hint"
+            >
+            <div class="upload-visual">
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="17 8 12 3 7 8"/>
+                <line x1="12" y1="3" x2="12" y2="15"/>
+              </svg>
+              <div class="upload-text">
+                <strong id="upload-primary-text">点击选择或拖拽手机拍摄的视频</strong>
+                <span id="upload-hint">支持常见手机 MP4 / MOV 视频，无需联网上传</span>
+              </div>
+            </div>
+            <progress id="analysis-progress" class="analysis-progress" max="100" value="0" hidden></progress>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 二、中间核心双屏对比区 -->
+    <section class="workspace-grid" aria-labelledby="workspace-heading">
+      <h2 id="workspace-heading" class="visually-hidden">原速观察与慢放计次对比区</h2>
+
+      <!-- 左侧：原速实验区 -->
+      <article class="panel card" aria-labelledby="left-panel-title">
+        <header class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-pill pill-origin">原速区</span>
+            <h3 id="left-panel-title">实验原速画面与声音分析</h3>
+          </div>
+          <span id="active-sample-badge" class="sample-badge">等待上传或加载演示</span>
+        </header>
+
+        <!-- 顶部简要状态栏（与右侧仪表栏等高对齐，零遮挡画面） -->
+        <div class="origin-toolbar">
+          <span id="origin-status-text" class="origin-status-text">上传手机拍摄视频，或点击右上角加载演示样本</span>
+          <button type="button" id="btn-play-demo-sound" class="btn btn-sm btn-primary" hidden>
+            <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
+              <path d="M9.38 3.08A1 1 0 0 1 10 4v12a1 1 0 0 1-1.62.78L4.65 13.8H2a1 1 0 0 1-1-1v-5.6a1 1 0 0 1 1-1h2.65l3.73-2.98a1 1 0 0 1 1-.14Zm4.89 2.65a1 1 0 0 1 1.41 0 6.5 6.5 0 0 1 0 9.19 1 1 0 1 1-1.41-1.41 4.5 4.5 0 0 0 0-6.37 1 1 0 0 1 0-1.41Z"/>
+            </svg>
+            听一听声音高低
+          </button>
+          <audio id="demo-ruler-audio" src="assets/ruler_10cm_sound.mp3" preload="auto" hidden></audio>
+        </div>
+
+        <!-- 左侧视频视口：与右侧同源实拍画面、同方向、无黑边 -->
+        <div id="origin-stage" class="media-stage media-stage-strip">
+          <!-- 学生上传的真实视频 -->
+          <video id="original-video" class="stage-video stage-video-upload" controls playsinline preload="metadata" hidden></video>
+
+          <!-- 演示态原速模糊画面（直接使用同源实拍尺子视频高速播放+动态模糊，左右完全一致） -->
+          <video
+            id="demo-origin-video"
+            class="stage-video stage-video-strip is-fast-blur"
+            src="assets/ruler_10cm_slow.mp4"
+            loop
+            muted
+            playsinline
+            preload="auto"
+            hidden
+          ></video>
+
+          <!-- 初始未上传占位 -->
+          <div id="empty-upload-prompt" class="empty-prompt-light">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+                <rect x="6" y="10" width="36" height="28" rx="6" stroke="#0284c7" stroke-width="2.5"/>
+                <path d="M20 18l11 6-11 6V18Z" fill="#0284c7"/>
+              </svg>
+            </div>
+            <p class="empty-title">请上传小组实验视频，或点击「一键加载演示数据」</p>
+            <p class="empty-desc">原速观看时尺子振动非常快，难以数清；右侧可放慢观察并同步计数。</p>
+          </div>
+        </div>
+
+        <!-- HEVC 无法预览画面时的友好提示（置于画面下方不遮挡视频） -->
+        <div id="codec-fallback-banner" class="inline-notice notice-warn" role="status" hidden>
+          当前浏览器暂不支持直接显示该手机视频画面，但<strong>声音分析与右侧慢放观察已正常完成</strong>。
+        </div>
+
+        <!-- 声音波形可视化 -->
+        <div class="waveform-section">
+          <div class="waveform-header">
+            <span class="waveform-title">声音波形图</span>
+            <span id="waveform-meta" class="waveform-meta">等待分析声音</span>
+          </div>
+          <canvas id="waveform-canvas" class="waveform-canvas" width="760" height="84" aria-label="实验声音波形图"></canvas>
+        </div>
+
+        <!-- 三张核心分析结果卡片 -->
+        <div class="metrics-grid" aria-label="本次实验分析结果">
+          <div class="metric-card metric-pitch" id="metric-card-pitch">
+            <span class="metric-label">声音高低</span>
+            <div class="metric-value-row">
+              <strong id="result-pitch-label" class="metric-value">--</strong>
+              <span id="result-pitch-desc" class="metric-sub">等待分析</span>
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <span class="metric-label">每秒振动次数</span>
+            <div class="metric-value-row">
+              <strong id="result-frequency" class="metric-value tabular-nums">--</strong>
+              <span class="metric-unit">Hz（次/秒）</span>
+            </div>
+          </div>
+
+          <div class="metric-card metric-count">
+            <span class="metric-label">4 秒约振动</span>
+            <div class="metric-value-row">
+              <strong id="result-total-count" class="metric-value tabular-nums">--</strong>
+              <span class="metric-unit">次</span>
+            </div>
+            <span id="result-per-100ms" class="metric-footnote">每 100 毫秒约 -- 次</span>
+          </div>
+        </div>
+      </article>
+
+      <!-- 右侧：慢放观察与实时计次区 -->
+      <article class="panel card" aria-labelledby="right-panel-title">
+        <header class="panel-header">
+          <div class="panel-title-wrap">
+            <span class="panel-pill pill-slow">慢放区</span>
+            <h3 id="right-panel-title">慢动作观察与实时计次</h3>
+          </div>
+          <span id="slow-mode-badge" class="sample-badge badge-live">慢放 20 倍 · 就绪</span>
+        </header>
+
+        <!-- 独立高位仪表条（置于视频正上方，绝不遮挡尺子画面！） -->
+        <div class="telemetry-strip" aria-label="慢放实时计时与振动计次">
+          <div class="telemetry-item">
+            <div class="telemetry-label-row">
+              <span class="telemetry-label">经过时间</span>
+              <div class="unit-toggle" role="group" aria-label="时间单位切换">
+                <button type="button" class="unit-btn is-active" data-unit="ms" aria-pressed="true">毫秒 ms</button>
+                <button type="button" class="unit-btn" data-unit="s" aria-pressed="false">秒 s</button>
+              </div>
+            </div>
+            <div class="telemetry-value-wrap">
+              <strong id="hud-time-value" class="telemetry-num telemetry-num-time tabular-nums">0.0</strong>
+              <span id="hud-time-unit" class="telemetry-unit">ms</span>
+            </div>
+          </div>
+
+          <div class="telemetry-divider" aria-hidden="true"></div>
+
+          <div class="telemetry-item telemetry-item-count">
+            <div class="telemetry-label-row">
+              <span class="telemetry-label">振动次数</span>
+              <span id="hud-meta-freq" class="telemetry-freq-pill">64.0 次/秒</span>
+            </div>
+            <div class="telemetry-value-wrap">
+              <span class="telemetry-prefix">已振动</span>
+              <strong id="hud-cycle-count" class="telemetry-num telemetry-num-count tabular-nums">0.0</strong>
+              <span class="telemetry-unit">次</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 无黑边宽幅实拍慢放视口（100% 纯净画面，零文字遮挡） -->
+        <div class="media-stage media-stage-strip media-stage-slow" id="slow-stage">
+          <video
+            id="slow-video"
+            class="stage-video stage-video-strip"
+            src="assets/ruler_10cm_slow.mp4"
+            loop
+            muted
+            playsinline
+            preload="auto"
+          ></video>
+        </div>
+
+        <!-- 状态提示条（位于视频下方，绝不遮挡画面） -->
+        <div id="realtime-blur-overlay" class="inline-notice notice-danger" hidden>
+          当前为原速对比：尺子振动非常快，肉眼难以看清和数清，请点击下方「慢放 20 倍」或「慢放 50 倍」仔细观察。
+        </div>
+        <div id="freeze-100ms-banner" class="inline-notice notice-amber" hidden>
+          已定格在 <strong>100.0 ms</strong> 处！请看上方计次结果，一起数一数这 100 毫秒内尺子振动了几次。
+        </div>
+
+        <!-- 单条精简观察提示（无重复） -->
+        <p class="observe-cue">
+          <strong>观察方法：</strong>尺子尖端每上下完整往返 <strong>1 次</strong>，上方计次器同步增加 <strong>1.0 次</strong>；点击「定格 100 ms 窗口」可自动停在 100 毫秒处，方便全班一起数数。
+        </p>
+
+        <!-- 底部慢放控制条 -->
+        <div class="slow-controls">
+          <div class="playback-primary-row">
+            <button type="button" id="btn-slow-play" class="btn btn-primary">
+              <svg id="icon-play" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
+                <path d="M6.3 3.7A1 1 0 0 1 7.8 2.86l8.6 5.3a1 1 0 0 1 0 1.68l-8.6 5.3A1 1 0 0 1 6.3 14.3V3.7Z"/>
+              </svg>
+              <svg id="icon-pause" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="currentColor" hidden>
+                <rect x="5" y="3.5" width="3.8" height="13" rx="1"/>
+                <rect x="11.2" y="3.5" width="3.8" height="13" rx="1"/>
+              </svg>
+              <span id="btn-slow-play-label">开始慢放</span>
+            </button>
+
+            <button type="button" id="btn-slow-reset" class="btn btn-secondary">
+              <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 10a7 7 0 1 1 2.05 4.95"/>
+                <polyline points="3 5 3 10 8 10"/>
+              </svg>
+              重新开始
+            </button>
+
+            <button type="button" id="btn-freeze-100ms" class="btn btn-highlight">
+              <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="10" cy="11" r="6.5"/>
+                <path d="M10 7.5V11l2.4 1.4"/>
+                <path d="M8 2h4"/>
+              </svg>
+              定格 100 ms 窗口
+            </button>
+          </div>
+
+          <div class="speed-row">
+            <span id="speed-group-label" class="speed-label">放慢倍数：</span>
+            <div class="speed-buttons" role="group" aria-labelledby="speed-group-label">
+              <button type="button" class="speed-btn" data-speed="1" aria-pressed="false">原速对比</button>
+              <button type="button" class="speed-btn" data-speed="10" aria-pressed="false">慢放 10 倍</button>
+              <button type="button" class="speed-btn is-active" data-speed="20" aria-pressed="true">慢放 20 倍</button>
+              <button type="button" class="speed-btn" data-speed="50" aria-pressed="false">慢放 50 倍</button>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- 三、底部班级多组对比区 -->
+    <section class="comparison-section card" aria-labelledby="comparison-heading">
+      <header class="comparison-header">
+        <div>
+          <h2 id="comparison-heading">班级多小组实验数据对比</h2>
+          <p class="comparison-subtitle">自动记录各小组实验数据，对比相同长度下的组间差异与不同伸出长度的音高规律</p>
+        </div>
+
+        <div class="comparison-toolbar">
+          <div class="filter-group" role="group" aria-label="按伸出长度筛选记录">
+            <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">全部长度</button>
+            <button type="button" class="filter-btn" data-filter="10" aria-pressed="false">10 cm</button>
+            <button type="button" class="filter-btn" data-filter="15" aria-pressed="false">15 cm</button>
+            <button type="button" class="filter-btn" data-filter="20" aria-pressed="false">20 cm</button>
+          </div>
+          <div class="tool-actions">
+            <button type="button" id="btn-export-csv" class="btn btn-sm btn-secondary">导出表格 CSV</button>
+            <button type="button" id="btn-clear-records" class="btn btn-sm btn-ghost-danger">清空记录</button>
+          </div>
+        </div>
+      </header>
+
+      <!-- 科学规律总结条 -->
+      <div id="science-conclusion" class="conclusion-banner">
+        <div class="conclusion-badge">实验规律总结</div>
+        <p id="conclusion-text" class="conclusion-text">
+          上传多组实验视频或点击右上角「一键加载演示数据」，即可汇总全班数据验证规律：<strong>尺子伸出桌面越短，振动越快，声音越高；伸出越长，振动越慢，声音越低。</strong>
+        </p>
+      </div>
+
+      <!-- 动态柱状图 + 数据表格双栏 -->
+      <div class="comparison-body">
+        <figure class="chart-panel">
+          <div class="chart-header">
+            <h3 class="sub-heading">各小组振动次数柱状图（4 秒统计）</h3>
+            <div class="chart-legend" aria-label="图例">
+              <span class="legend-item"><i class="dot dot-10" aria-hidden="true"></i>10 cm（高）</span>
+              <span class="legend-item"><i class="dot dot-15" aria-hidden="true"></i>15 cm（较高）</span>
+              <span class="legend-item"><i class="dot dot-20" aria-hidden="true"></i>20 cm（低）</span>
+            </div>
+          </div>
+          <div id="bar-chart-container" class="bar-chart-container">
+            <canvas id="comparison-chart" class="comparison-chart" width="680" height="310" aria-label="各小组尺子振动次数对比柱状图"></canvas>
+            <p id="chart-empty-hint" class="chart-empty-hint">暂无实验记录，上传视频后将自动绘制柱状图</p>
+          </div>
+          <figcaption id="chart-figcaption" class="chart-caption">柱高表示各小组在 4 秒内的估算振动次数，便于直观比较快慢。</figcaption>
+        </figure>
+
+        <div class="table-panel">
+          <div class="table-panel-header">
+            <h3 id="records-table-heading" class="sub-heading">小组实验记录表</h3>
+            <span id="records-count-label" class="records-count">共 0 条记录</span>
+          </div>
+
+          <div tabindex="0" role="region" aria-labelledby="records-table-caption" class="table-wrapper">
+            <table class="records-table">
+              <caption id="records-table-caption" class="visually-hidden">班级各小组尺子振动频率、声音高低与振动次数对比记录表</caption>
+              <thead>
+                <tr>
+                  <th scope="col">小组</th>
+                  <th scope="col">伸出长度</th>
+                  <th scope="col">声音高低</th>
+                  <th scope="col">每秒振动</th>
+                  <th scope="col">4秒振动次数</th>
+                  <th scope="col">操作</th>
+                </tr>
+              </thead>
+              <tbody id="records-tbody">
+                <tr class="empty-row">
+                  <td colspan="6">暂无实验记录，请上传小组视频或点击「一键加载演示数据」。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="lab-footer">
+    <p>教科版四年级科学《声音的高低》课堂教学工具</p>
+  </footer>
+
+  <script src="js/audioAnalyzer.js"></script>
+  <script src="js/videoSync.js"></script>
+  <script src="js/uiController.js"></script>
+</body>
+</html>
