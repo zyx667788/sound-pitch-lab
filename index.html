@@ -81,24 +81,24 @@
           <p id="group-hint" class="control-hint">各小组依次上传视频，自动记录并对比结果</p>
         </div>
 
-        <!-- 2. 尺子伸出桌面长度 -->
+        <!-- 2. 尺子伸出桌面长度（4 档，中性无剧透） -->
         <div class="control-group">
           <span id="length-group-label" class="control-label">
             <span class="step-badge" aria-hidden="true">2</span>
             尺子伸出桌面长度
           </span>
           <div class="length-selector" role="group" aria-labelledby="length-group-label">
-            <button type="button" class="length-btn is-active" data-length="10" aria-pressed="true">
+            <button type="button" class="length-btn is-active" data-length="5" aria-pressed="true">
+              <span class="length-num">5 cm</span>
+            </button>
+            <button type="button" class="length-btn" data-length="10" aria-pressed="false">
               <span class="length-num">10 cm</span>
-              <span class="length-tag tag-high">短 · 音高</span>
             </button>
             <button type="button" class="length-btn" data-length="15" aria-pressed="false">
               <span class="length-num">15 cm</span>
-              <span class="length-tag tag-mid">中 · 较高</span>
             </button>
             <button type="button" class="length-btn" data-length="20" aria-pressed="false">
               <span class="length-num">20 cm</span>
-              <span class="length-tag tag-low">长 · 音低</span>
             </button>
           </div>
           <p class="control-hint">上传前请先选好尺子伸出桌面的长度</p>
@@ -146,52 +146,47 @@
             <span class="panel-pill pill-origin">原速区</span>
             <h3 id="left-panel-title">实验原速画面与声音分析</h3>
           </div>
-          <span id="active-sample-badge" class="sample-badge">等待上传或加载演示</span>
+          <span id="active-sample-badge" class="sample-badge">等待上传视频</span>
         </header>
 
-        <!-- 顶部简要状态栏（与右侧仪表栏等高对齐，零遮挡画面） -->
+        <!-- 顶部状态条 -->
         <div class="origin-toolbar">
-          <span id="origin-status-text" class="origin-status-text">上传手机拍摄视频，或点击右上角加载演示样本</span>
+          <span id="origin-status-text" class="origin-status-text">请先选择小组与伸出长度，上传手机实验视频</span>
           <button type="button" id="btn-play-demo-sound" class="btn btn-sm btn-primary" hidden>
             <svg aria-hidden="true" viewBox="0 0 20 20" width="16" height="16" fill="currentColor">
               <path d="M9.38 3.08A1 1 0 0 1 10 4v12a1 1 0 0 1-1.62.78L4.65 13.8H2a1 1 0 0 1-1-1v-5.6a1 1 0 0 1 1-1h2.65l3.73-2.98a1 1 0 0 1 1-.14Zm4.89 2.65a1 1 0 0 1 1.41 0 6.5 6.5 0 0 1 0 9.19 1 1 0 1 1-1.41-1.41 4.5 4.5 0 0 0 0-6.37 1 1 0 0 1 0-1.41Z"/>
             </svg>
             听一听声音高低
           </button>
-          <audio id="demo-ruler-audio" src="assets/ruler_10cm_sound.mp3" preload="auto" hidden></audio>
+          <audio id="demo-ruler-audio" preload="none" hidden></audio>
         </div>
 
-        <!-- 左侧视频视口：与右侧同源实拍画面、同方向、无黑边 -->
-        <div id="origin-stage" class="media-stage media-stage-strip">
-          <!-- 学生上传的真实视频 -->
+        <!-- 左侧视频视口 -->
+        <div id="origin-stage" class="media-stage media-stage-strip is-empty">
           <video id="original-video" class="stage-video stage-video-upload" controls playsinline preload="metadata" hidden></video>
 
-          <!-- 演示态原速模糊画面（直接使用同源实拍尺子视频高速播放+动态模糊，左右完全一致） -->
           <video
             id="demo-origin-video"
             class="stage-video stage-video-strip is-fast-blur"
-            src="assets/ruler_10cm_slow.mp4"
             loop
             muted
             playsinline
-            preload="auto"
+            preload="none"
             hidden
           ></video>
 
-          <!-- 初始未上传占位 -->
           <div id="empty-upload-prompt" class="empty-prompt-light">
             <div class="empty-icon" aria-hidden="true">
-              <svg viewBox="0 0 48 48" width="44" height="44" fill="none">
+              <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
                 <rect x="6" y="10" width="36" height="28" rx="6" stroke="#0284c7" stroke-width="2.5"/>
                 <path d="M20 18l11 6-11 6V18Z" fill="#0284c7"/>
               </svg>
             </div>
-            <p class="empty-title">请上传小组实验视频，或点击「一键加载演示数据」</p>
-            <p class="empty-desc">原速观看时尺子振动非常快，难以数清；右侧可放慢观察并同步计数。</p>
+            <p class="empty-title">请先选择小组与伸出长度，上传手机实验视频</p>
+            <p class="empty-desc">上传后将自动分析尺子声音的高低与振动快慢。</p>
           </div>
         </div>
 
-        <!-- HEVC 无法预览画面时的友好提示（置于画面下方不遮挡视频） -->
         <div id="codec-fallback-banner" class="inline-notice notice-warn" role="status" hidden>
           当前浏览器暂不支持直接显示该手机视频画面，但<strong>声音分析与右侧慢放观察已正常完成</strong>。
         </div>
@@ -200,7 +195,7 @@
         <div class="waveform-section">
           <div class="waveform-header">
             <span class="waveform-title">声音波形图</span>
-            <span id="waveform-meta" class="waveform-meta">等待分析声音</span>
+            <span id="waveform-meta" class="waveform-meta">等待上传视频</span>
           </div>
           <canvas id="waveform-canvas" class="waveform-canvas" width="760" height="84" aria-label="实验声音波形图"></canvas>
         </div>
@@ -211,7 +206,7 @@
             <span class="metric-label">声音高低</span>
             <div class="metric-value-row">
               <strong id="result-pitch-label" class="metric-value">--</strong>
-              <span id="result-pitch-desc" class="metric-sub">等待分析</span>
+              <span id="result-pitch-desc" class="metric-sub">等待上传</span>
             </div>
           </div>
 
@@ -224,7 +219,7 @@
           </div>
 
           <div class="metric-card metric-count">
-            <span class="metric-label">4 秒约振动</span>
+            <span class="metric-label">折算 4 秒振动</span>
             <div class="metric-value-row">
               <strong id="result-total-count" class="metric-value tabular-nums">--</strong>
               <span class="metric-unit">次</span>
@@ -241,10 +236,10 @@
             <span class="panel-pill pill-slow">慢放区</span>
             <h3 id="right-panel-title">慢动作观察与实时计次</h3>
           </div>
-          <span id="slow-mode-badge" class="sample-badge badge-live">慢放 20 倍 · 就绪</span>
+          <span id="slow-mode-badge" class="sample-badge">等待上传视频</span>
         </header>
 
-        <!-- 独立高位仪表条（置于视频正上方，绝不遮挡尺子画面！） -->
+        <!-- 独立高位仪表条（置于视频正上方，初始空白防剧透） -->
         <div class="telemetry-strip" aria-label="慢放实时计时与振动计次">
           <div class="telemetry-item">
             <div class="telemetry-label-row">
@@ -255,7 +250,7 @@
               </div>
             </div>
             <div class="telemetry-value-wrap">
-              <strong id="hud-time-value" class="telemetry-num telemetry-num-time tabular-nums">0.0</strong>
+              <strong id="hud-time-value" class="telemetry-num telemetry-num-time tabular-nums">--</strong>
               <span id="hud-time-unit" class="telemetry-unit">ms</span>
             </div>
           </div>
@@ -265,38 +260,48 @@
           <div class="telemetry-item telemetry-item-count">
             <div class="telemetry-label-row">
               <span class="telemetry-label">振动次数</span>
-              <span id="hud-meta-freq" class="telemetry-freq-pill">64.0 次/秒</span>
+              <span id="hud-meta-freq" class="telemetry-freq-pill">等待数据</span>
             </div>
             <div class="telemetry-value-wrap">
               <span class="telemetry-prefix">已振动</span>
-              <strong id="hud-cycle-count" class="telemetry-num telemetry-num-count tabular-nums">0.0</strong>
+              <strong id="hud-cycle-count" class="telemetry-num telemetry-num-count tabular-nums">--</strong>
               <span class="telemetry-unit">次</span>
             </div>
           </div>
         </div>
 
-        <!-- 无黑边宽幅实拍慢放视口（100% 纯净画面，零文字遮挡） -->
-        <div class="media-stage media-stage-strip media-stage-slow" id="slow-stage">
+        <!-- 无黑边宽幅慢放视口（初始为空状态提示，不自动播放内置视频） -->
+        <div class="media-stage media-stage-strip media-stage-slow is-empty" id="slow-stage">
           <video
             id="slow-video"
             class="stage-video stage-video-strip"
-            src="assets/ruler_10cm_slow.mp4"
             loop
             muted
             playsinline
-            preload="auto"
+            preload="none"
+            hidden
           ></video>
+
+          <div id="slow-empty-prompt" class="empty-prompt-light">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 48 48" width="40" height="40" fill="none">
+                <circle cx="24" cy="24" r="16" stroke="#0284c7" stroke-width="2.5"/>
+                <path d="M24 15v9l6 3.5" stroke="#0284c7" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+            </div>
+            <p class="empty-title">上传实验视频后自动开启慢放观察</p>
+            <p class="empty-desc">将按对应伸出长度清晰呈现尺子往返振动并同步计次。</p>
+          </div>
         </div>
 
         <!-- 状态提示条（位于视频下方，绝不遮挡画面） -->
         <div id="realtime-blur-overlay" class="inline-notice notice-danger" hidden>
-          当前为原速对比：尺子振动非常快，肉眼难以看清和数清，请点击下方「慢放 20 倍」或「慢放 50 倍」仔细观察。
+          当前为原速对比：尺子振动很快，肉眼难以看清和数清，请点击下方慢放倍数仔细观察。
         </div>
         <div id="freeze-100ms-banner" class="inline-notice notice-amber" hidden>
           已定格在 <strong>100.0 ms</strong> 处！请看上方计次结果，一起数一数这 100 毫秒内尺子振动了几次。
         </div>
 
-        <!-- 单条精简观察提示（无重复） -->
         <p class="observe-cue">
           <strong>观察方法：</strong>尺子尖端每上下完整往返 <strong>1 次</strong>，上方计次器同步增加 <strong>1.0 次</strong>；点击「定格 100 ms 窗口」可自动停在 100 毫秒处，方便全班一起数数。
         </p>
@@ -304,7 +309,7 @@
         <!-- 底部慢放控制条 -->
         <div class="slow-controls">
           <div class="playback-primary-row">
-            <button type="button" id="btn-slow-play" class="btn btn-primary">
+            <button type="button" id="btn-slow-play" class="btn btn-primary" aria-disabled="true">
               <svg id="icon-play" aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="currentColor">
                 <path d="M6.3 3.7A1 1 0 0 1 7.8 2.86l8.6 5.3a1 1 0 0 1 0 1.68l-8.6 5.3A1 1 0 0 1 6.3 14.3V3.7Z"/>
               </svg>
@@ -315,7 +320,7 @@
               <span id="btn-slow-play-label">开始慢放</span>
             </button>
 
-            <button type="button" id="btn-slow-reset" class="btn btn-secondary">
+            <button type="button" id="btn-slow-reset" class="btn btn-secondary" aria-disabled="true">
               <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 10a7 7 0 1 1 2.05 4.95"/>
                 <polyline points="3 5 3 10 8 10"/>
@@ -323,7 +328,7 @@
               重新开始
             </button>
 
-            <button type="button" id="btn-freeze-100ms" class="btn btn-highlight">
+            <button type="button" id="btn-freeze-100ms" class="btn btn-highlight" aria-disabled="true">
               <svg aria-hidden="true" viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <circle cx="10" cy="11" r="6.5"/>
                 <path d="M10 7.5V11l2.4 1.4"/>
@@ -351,12 +356,13 @@
       <header class="comparison-header">
         <div>
           <h2 id="comparison-heading">班级多小组实验数据对比</h2>
-          <p class="comparison-subtitle">自动记录各小组实验数据，对比相同长度下的组间差异与不同伸出长度的音高规律</p>
+          <p class="comparison-subtitle">记录各小组实验数据，便于横向对比相同长度的组间差异与不同长度的变化趋势</p>
         </div>
 
         <div class="comparison-toolbar">
           <div class="filter-group" role="group" aria-label="按伸出长度筛选记录">
             <button type="button" class="filter-btn is-active" data-filter="all" aria-pressed="true">全部长度</button>
+            <button type="button" class="filter-btn" data-filter="5" aria-pressed="false">5 cm</button>
             <button type="button" class="filter-btn" data-filter="10" aria-pressed="false">10 cm</button>
             <button type="button" class="filter-btn" data-filter="15" aria-pressed="false">15 cm</button>
             <button type="button" class="filter-btn" data-filter="20" aria-pressed="false">20 cm</button>
@@ -368,30 +374,35 @@
         </div>
       </header>
 
-      <!-- 科学规律总结条 -->
-      <div id="science-conclusion" class="conclusion-banner">
+      <!-- 中性提示条（未达到 >=2 种不同伸出长度时展示，防止剧透规律） -->
+      <div id="conclusion-placeholder" class="conclusion-placeholder">
+        <span class="placeholder-dot" aria-hidden="true"></span>
+        <p class="conclusion-placeholder-text">上传至少 2 种不同伸出长度的实验视频后，系统将自动汇总实验规律</p>
+      </div>
+
+      <!-- 实验规律总结横幅（默认隐藏，记录包含 >=2 种不同长度时动态呈现） -->
+      <div id="science-conclusion" class="conclusion-banner" hidden>
         <div class="conclusion-badge">实验规律总结</div>
-        <p id="conclusion-text" class="conclusion-text">
-          上传多组实验视频或点击右上角「一键加载演示数据」，即可汇总全班数据验证规律：<strong>尺子伸出桌面越短，振动越快，声音越高；伸出越长，振动越慢，声音越低。</strong>
-        </p>
+        <p id="conclusion-text" class="conclusion-text"></p>
       </div>
 
       <!-- 动态柱状图 + 数据表格双栏 -->
       <div class="comparison-body">
         <figure class="chart-panel">
           <div class="chart-header">
-            <h3 class="sub-heading">各小组振动次数柱状图（4 秒统计）</h3>
+            <h3 class="sub-heading">各小组振动次数柱状图（折算 4 秒）</h3>
             <div class="chart-legend" aria-label="图例">
-              <span class="legend-item"><i class="dot dot-10" aria-hidden="true"></i>10 cm（高）</span>
-              <span class="legend-item"><i class="dot dot-15" aria-hidden="true"></i>15 cm（较高）</span>
-              <span class="legend-item"><i class="dot dot-20" aria-hidden="true"></i>20 cm（低）</span>
+              <span class="legend-item"><i class="dot dot-5" aria-hidden="true"></i>5 cm</span>
+              <span class="legend-item"><i class="dot dot-10" aria-hidden="true"></i>10 cm</span>
+              <span class="legend-item"><i class="dot dot-15" aria-hidden="true"></i>15 cm</span>
+              <span class="legend-item"><i class="dot dot-20" aria-hidden="true"></i>20 cm</span>
             </div>
           </div>
           <div id="bar-chart-container" class="bar-chart-container">
             <canvas id="comparison-chart" class="comparison-chart" width="680" height="310" aria-label="各小组尺子振动次数对比柱状图"></canvas>
-            <p id="chart-empty-hint" class="chart-empty-hint">暂无实验记录，上传视频后将自动绘制柱状图</p>
+            <p id="chart-empty-hint" class="chart-empty-hint">暂无实验记录，上传小组视频后将自动绘制柱状图</p>
           </div>
-          <figcaption id="chart-figcaption" class="chart-caption">柱高表示各小组在 4 秒内的估算振动次数，便于直观比较快慢。</figcaption>
+          <figcaption id="chart-figcaption" class="chart-caption">柱高表示各小组折算 4 秒内的振动次数，不同颜色对应不同伸出长度。</figcaption>
         </figure>
 
         <div class="table-panel">
@@ -402,20 +413,20 @@
 
           <div tabindex="0" role="region" aria-labelledby="records-table-caption" class="table-wrapper">
             <table class="records-table">
-              <caption id="records-table-caption" class="visually-hidden">班级各小组尺子振动频率、声音高低与振动次数对比记录表</caption>
+              <caption id="records-table-caption" class="visually-hidden">班级各小组尺子振动频率、声音高低与折算4秒振动次数对比记录表</caption>
               <thead>
                 <tr>
                   <th scope="col">小组</th>
                   <th scope="col">伸出长度</th>
                   <th scope="col">声音高低</th>
                   <th scope="col">每秒振动</th>
-                  <th scope="col">4秒振动次数</th>
+                  <th scope="col">折算4秒振动</th>
                   <th scope="col">操作</th>
                 </tr>
               </thead>
               <tbody id="records-tbody">
                 <tr class="empty-row">
-                  <td colspan="6">暂无实验记录，请上传小组视频或点击「一键加载演示数据」。</td>
+                  <td colspan="6">暂无实验记录，请先选择小组与伸出长度并上传手机实验视频。</td>
                 </tr>
               </tbody>
             </table>

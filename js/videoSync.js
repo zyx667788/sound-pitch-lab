@@ -1,23 +1,20 @@
 /**
  * videoSync.js
- * 慢动作观察与零漂移绝对锁相计次引擎
+ * 慢动作观察与零漂移绝对锁相计次引擎（支持 5 / 10 / 15 / 20 cm 四档）
  *
- * 每段实拍循环视频均已精确对齐至峰-峰整周期：
+ * 每段内置慢放循环视频均已精确对齐至峰-峰整周期：
+ *    5 cm: 2.000 s 含 8 完整往返 -> f_base = 4.0000 Hz（单周期 0.250 s）
  *   10 cm: 2.000 s 含 8 完整往返 -> f_base = 4.0000 Hz（单周期 0.250 s）
  *   15 cm: 2.000 s 含 4 完整往返 -> f_base = 2.0000 Hz（单周期 0.500 s）
  *   20 cm: 3.000 s 含 4 完整往返 -> f_base = 1.3333 Hz（单周期 0.750 s）
  *
- * 零漂移保证：
- *   慢放模式下，已振动次数 N_live 直接由绝对视频进度计算：
- *     totalVideoSec = completedLoops * exactDuration + video.currentTime
- *     N_live = totalVideoSec * f_base
- *     t_real_ms = (N_live / f) * 1000
- *   无论循环多少次、暂停恢复或中途切倍速，尺子每完成 1 次完整往返，数字严格 +1.0，绝不累积漂移。
+ * 支持空白待机态（clearToIdle）：初始打开或清空记录时不自动播放内置视频、不剧透任何数据。
  */
 (function (global) {
   'use strict';
 
   const VIDEO_SPECS = {
+    5:  { fBase: 4.0,       exactDuration: 2.0, cyclesPerLoop: 8 },
     10: { fBase: 4.0,       exactDuration: 2.0, cyclesPerLoop: 8 },
     15: { fBase: 2.0,       exactDuration: 2.0, cyclesPerLoop: 4 },
     20: { fBase: 4.0 / 3.0, exactDuration: 3.0, cyclesPerLoop: 4 }
@@ -27,6 +24,7 @@
     constructor(options) {
       this.video = options.videoEl;
       this.stageEl = options.stageEl;
+      this.emptyPromptEl = options.emptyPromptEl;
       this.hudTimeValEl = options.hudTimeValEl;
       this.hudTimeUnitEl = options.hudTimeUnitEl;
       this.hudCycleEl = options.hudCycleEl;
@@ -36,8 +34,9 @@
       this.freezeBannerEl = options.freezeBannerEl;
       this.onStateChange = options.onStateChange || function () {};
 
-      this.lengthCm = 10;
-      this.frequency = 64.0;
+      this.isReady = false;
+      this.lengthCm = 5;
+      this.frequency = 0;
       this.slowFactor = 20; // 1 | 10 | 20 | 50
       this.timeUnit = 'ms'; // 'ms' | 's'
 
@@ -55,7 +54,7 @@
 
       this._boundTick = this._tick.bind(this);
       this._initEvents();
-      this.configure({ lengthCm: 10, frequency: 64.0, autoReset: true });
+      this.clearToIdle();
     }
 
     _getSpec() {
@@ -64,26 +63,70 @@
 
     _initEvents() {
       this.video.addEventListener('loadedmetadata', () => {
+        if (!this.isReady) return;
         this._applyPlaybackRate();
         this._lastVideoTime = this.video.currentTime || 0;
       });
     }
 
+    /**
+     * 恢复空白待机状态（停止播放、隐藏视频、归零并隐藏预设频率与计次）
+     */
+    clearToIdle() {
+      this.isReady = false;
+      this.isPlaying = false;
+      this.frequency = 0;
+      this.realTimeMs = 0;
+      this.liveCycles = 0;
+      this._completedLoops = 0;
+      this.freezeTargetMs = null;
+      this.isFrozenAt100ms = false;
+      this._stopLoop();
+
+      this.video.pause();
+      this.video.hidden = true;
+      this.video.removeAttribute('src');
+      this._currentSrc = '';
+
+      this.stageEl.classList.add('is-empty');
+      this.stageEl.classList.remove('is-realtime-blur');
+      if (this.emptyPromptEl) this.emptyPromptEl.hidden = false;
+      if (this.blurOverlayEl) this.blurOverlayEl.hidden = true;
+      if (this.freezeBannerEl) this.freezeBannerEl.hidden = true;
+
+      this._renderHud();
+      this._emitState();
+    }
+
     configure(params) {
       const nextLength = Number(params.lengthCm) || this.lengthCm;
-      const nextFreq = Number(params.frequency) || this.frequency;
-      const shouldReset = params.autoReset !== false;
+      const nextFreq = Number(params.frequency);
+      if (!nextFreq || nextFreq <= 0) {
+        this.clearToIdle();
+        return;
+      }
 
+      const shouldReset = params.autoReset !== false;
+      this.isReady = true;
       this.lengthCm = nextLength;
       this.frequency = nextFreq;
+
+      if (params.slowFactor && [1, 10, 20, 50].includes(Number(params.slowFactor))) {
+        this.slowFactor = Number(params.slowFactor);
+      }
 
       const profile = global.AudioAnalyzer.getProfile(nextLength);
       const targetSrc = profile.videoSrc;
 
+      this.stageEl.classList.remove('is-empty');
+      if (this.emptyPromptEl) this.emptyPromptEl.hidden = true;
+      this.video.hidden = false;
+
       if (this._currentSrc !== targetSrc) {
         const wasPlaying = this.isPlaying;
         this._currentSrc = targetSrc;
-        this.video.src = targetSrc;
+        this.video.preload = 'auto';
+        this.video.setAttribute('src', targetSrc);
         this.video.load();
         if (shouldReset) {
           this.reset(false);
@@ -110,6 +153,7 @@
     }
 
     _applyPlaybackRate() {
+      if (!this.isReady) return;
       const rate = this._computeTargetPlaybackRate();
       try {
         this.video.playbackRate = rate;
@@ -130,20 +174,21 @@
 
       const wasRealtime = this.slowFactor === 1;
       this.slowFactor = parsed;
-      this._applyPlaybackRate();
 
-      // 从原速模式切回慢放模式时，将绝对视频相位与当前已计次对齐，保证切完立即严丝合缝
-      if (wasRealtime && parsed > 1) {
-        const spec = this._getSpec();
-        this._completedLoops = Math.floor(this.liveCycles / spec.cyclesPerLoop);
-        const remCycles = this.liveCycles - this._completedLoops * spec.cyclesPerLoop;
-        const targetTime = remCycles / spec.fBase;
-        try {
-          this.video.currentTime = Math.min(spec.exactDuration - 0.001, Math.max(0, targetTime));
-        } catch (_err) {
-          // 忽略未就绪
+      if (this.isReady) {
+        this._applyPlaybackRate();
+        if (wasRealtime && parsed > 1) {
+          const spec = this._getSpec();
+          this._completedLoops = Math.floor(this.liveCycles / spec.cyclesPerLoop);
+          const remCycles = this.liveCycles - this._completedLoops * spec.cyclesPerLoop;
+          const targetTime = remCycles / spec.fBase;
+          try {
+            this.video.currentTime = Math.min(spec.exactDuration - 0.001, Math.max(0, targetTime));
+          } catch (_err) {
+            // 忽略未就绪
+          }
+          this._lastVideoTime = this.video.currentTime || 0;
         }
-        this._lastVideoTime = this.video.currentTime || 0;
       }
 
       this._renderHud();
@@ -156,6 +201,8 @@
     }
 
     play() {
+      if (!this.isReady) return;
+
       this.isFrozenAt100ms = false;
       if (this.freezeBannerEl) {
         this.freezeBannerEl.hidden = true;
@@ -180,6 +227,7 @@
     }
 
     pause() {
+      if (!this.isReady) return;
       this.isPlaying = false;
       this.freezeTargetMs = null;
       this.video.pause();
@@ -189,6 +237,7 @@
     }
 
     togglePlay() {
+      if (!this.isReady) return;
       if (this.isPlaying) {
         this.pause();
       } else {
@@ -200,6 +249,7 @@
     }
 
     reset(keepPlaying) {
+      if (!this.isReady) return;
       this.realTimeMs = 0;
       this.liveCycles = 0;
       this._completedLoops = 0;
@@ -229,8 +279,10 @@
     }
 
     runFreeze100msWindow() {
+      if (!this.isReady) return;
       if (this.slowFactor === 1) {
-        this.setSlowFactor(20);
+        const profile = global.AudioAnalyzer.getProfile(this.lengthCm);
+        this.setSlowFactor(profile.defaultSlowFactor || 20);
       }
       this.reset(false);
       this.freezeTargetMs = 100.0;
@@ -250,7 +302,7 @@
     }
 
     _tick(nowTs) {
-      if (!this.isPlaying) {
+      if (!this.isPlaying || !this.isReady) {
         this._rafId = null;
         return;
       }
@@ -268,7 +320,6 @@
           ? this.video.duration
           : spec.exactDuration;
 
-        // 仅当视频从后半段无缝回绕到前半段时，循环圈数 +1（绝无误差累积）
         if (this._lastVideoTime > vidDur * 0.6 && curTime < vidDur * 0.4) {
           this._completedLoops += 1;
         }
@@ -288,7 +339,6 @@
         this.isPlaying = false;
         this.video.pause();
 
-        // 将定格画面精确对齐至 100.0 ms 对应的尺子相位
         const exactPhaseSec = (targetCycles / spec.fBase) % spec.exactDuration;
         try {
           this.video.currentTime = exactPhaseSec;
@@ -312,6 +362,18 @@
     }
 
     _renderHud() {
+      if (!this.isReady) {
+        this.hudTimeValEl.textContent = '--';
+        this.hudTimeUnitEl.textContent = this.timeUnit;
+        this.hudCycleEl.textContent = '--';
+        if (this.hudFreqEl) this.hudFreqEl.textContent = '等待数据';
+        if (this.modeBadgeEl) {
+          this.modeBadgeEl.textContent = '等待上传视频';
+          this.modeBadgeEl.classList.remove('badge-live');
+        }
+        return;
+      }
+
       if (this.timeUnit === 'ms') {
         this.hudTimeValEl.textContent = this.realTimeMs.toFixed(1);
         this.hudTimeUnitEl.textContent = 'ms';
@@ -336,11 +398,13 @@
           stateText = '播放中';
         }
         this.modeBadgeEl.textContent = `${speedText} · ${stateText}`;
+        this.modeBadgeEl.classList.add('badge-live');
       }
     }
 
     _emitState() {
       this.onStateChange({
+        isReady: this.isReady,
         isPlaying: this.isPlaying,
         slowFactor: this.slowFactor,
         isRunningFreeze100ms: this.freezeTargetMs !== null && this.isPlaying,
