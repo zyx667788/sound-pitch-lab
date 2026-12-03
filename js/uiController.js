@@ -1,39 +1,49 @@
 /**
  * uiController.js
- * 课堂实验界面控制器（4 档长度 5/10/15/20 cm + 默认空白防剧透态）：
- * - 初始打开默认 0 条记录，不自动加载演示数据、不自动播放内置视频、不剧透实验规律
- * - 仅当已记录数据包含 >= 2 种不同伸出长度时，才动态汇总并展示「实验规律总结」
- * - 切换或加载不同长度记录时自动切至该长度推荐默认慢放倍数（5cm->50×, 10/15cm->20×, 20cm->10×）
- * - 点击「清空记录」完整重置回初始空白防剧透状态
+ * 课堂实验界面控制器（4 个独立上传槽位 + 每记录独立视频 URL + 统一 30 倍慢放 + 四长度同屏同步对比）：
+ * - 每条上传记录独立保存自己的 originalVideoUrl = URL.createObjectURL(file) 与 fileName，互不覆盖、互不销毁
+ * - 仅在替换同小组同长度旧记录、删除单条记录或清空全部记录时释放对应 Blob URL
+ * - 切换记录时，左侧原视频与右侧慢放视频均更新 src 并显式调用 video.load()
+ * - 保持统一全局慢放倍数（默认 30 倍），不按长度自动改倍速，确保 5cm > 10cm > 15cm > 20cm 肉眼速度梯度鲜明
+ * - 已记录 >= 2 种不同长度时，自动解锁「四长度同屏同步慢放对比」与「实验规律总结」
  */
 (function (global) {
   'use strict';
 
-  const STORAGE_KEY = 'sound_pitch_lab_records_v2';
+  const LENGTHS = [5, 10, 15, 20];
 
   const state = {
-    selectedLength: 5,
     activeFilter: 'all',
     records: [],
-    activeRecordId: null,
-    currentObjectUrl: null
+    activeRecordId: null
   };
 
   let syncEngine = null;
+  let multiEngine = null;
   const dom = {};
 
   function cacheDom() {
     dom.liveAnnouncer = document.getElementById('live-announcer');
     dom.btnLoadDemo = document.getElementById('btn-load-demo');
+    dom.btnJumpMulti = document.getElementById('btn-jump-multi');
 
-    // 顶部控制栏
+    // 顶部小组与 4 个独立上传槽位
     dom.groupSelect = document.getElementById('group-select');
     dom.groupCustomInput = document.getElementById('group-custom-input');
-    dom.lengthButtons = Array.from(document.querySelectorAll('.length-btn'));
-    dom.uploadDropzone = document.getElementById('upload-dropzone');
-    dom.uploadInput = document.getElementById('video-upload-input');
-    dom.uploadPrimaryText = document.getElementById('upload-primary-text');
-    dom.analysisProgress = document.getElementById('analysis-progress');
+    dom.groupUploadProgress = document.getElementById('group-upload-progress');
+    dom.slots = {};
+    LENGTHS.forEach(function (len) {
+      dom.slots[len] = {
+        card: document.querySelector(`.upload-slot[data-slot-length="${len}"]`),
+        stateTag: document.querySelector(`[data-slot-state="${len}"]`),
+        filename: document.querySelector(`[data-slot-filename="${len}"]`),
+        metrics: document.querySelector(`[data-slot-metrics="${len}"]`),
+        progress: document.querySelector(`[data-slot-progress="${len}"]`),
+        btnText: document.querySelector(`[data-slot-btn-text="${len}"]`),
+        fileInput: document.getElementById(`upload-input-${len}`),
+        viewBtn: document.querySelector(`[data-slot-view="${len}"]`)
+      };
+    });
 
     // 左侧原速区
     dom.activeSampleBadge = document.getElementById('active-sample-badge');
@@ -46,7 +56,7 @@
     dom.emptyUploadPrompt = document.getElementById('empty-upload-prompt');
     dom.codecFallbackBanner = document.getElementById('codec-fallback-banner');
 
-    // 波形与结果卡
+    // 波形与指标卡
     dom.waveformMeta = document.getElementById('waveform-meta');
     dom.waveformCanvas = document.getElementById('waveform-canvas');
     dom.metricCardPitch = document.getElementById('metric-card-pitch');
@@ -77,6 +87,15 @@
     dom.btnFreeze100ms = document.getElementById('btn-freeze-100ms');
     dom.speedButtons = Array.from(document.querySelectorAll('.speed-btn'));
 
+    // 四长度同屏同步对比区
+    dom.multiSection = document.getElementById('multi-compare-section');
+    dom.multiTimerVal = document.getElementById('multi-timer-value');
+    dom.multiTimerUnit = document.getElementById('multi-timer-unit');
+    dom.btnMultiPlay = document.getElementById('btn-multi-play');
+    dom.btnMultiPlayLabel = document.getElementById('btn-multi-play-label');
+    dom.btnMultiReset = document.getElementById('btn-multi-reset');
+    dom.multiSpeedButtons = Array.from(document.querySelectorAll('.multi-speed-btn'));
+
     // 底部对比区
     dom.filterButtons = Array.from(document.querySelectorAll('.filter-btn'));
     dom.btnExportCsv = document.getElementById('btn-export-csv');
@@ -106,82 +125,69 @@
     return dom.groupSelect.value;
   }
 
-  function setSelectedLength(lengthCm) {
-    state.selectedLength = Number(lengthCm);
-    dom.lengthButtons.forEach(function (btn) {
-      const active = Number(btn.dataset.length) === state.selectedLength;
-      btn.classList.toggle('is-active', active);
-      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-  }
-
-  function loadStoredRecords() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          // 仅恢复用户真实上传记录，绝不自动恢复演示数据以防上课前剧透
-          state.records = parsed.filter(function (r) { return r && !r.isDemo; });
-        }
+  function revokeRecordUrl(rec) {
+    if (rec && rec.originalVideoUrl) {
+      try {
+        URL.revokeObjectURL(rec.originalVideoUrl);
+      } catch (_err) {
+        // 忽略
       }
-    } catch (_err) {
-      state.records = [];
-    }
-  }
-
-  function saveStoredRecords() {
-    try {
-      // 仅持久化用户真实上传的数据；演示数据仅存在于当前会话
-      const serializable = state.records
-        .filter(function (r) { return !r.isDemo; })
-        .map(function (r) {
-          return {
-            id: r.id,
-            groupName: r.groupName,
-            fileName: r.fileName,
-            isDemo: false,
-            lengthCm: r.lengthCm,
-            pitchLabel: r.pitchLabel,
-            pitchDesc: r.pitchDesc,
-            colorKey: r.colorKey,
-            defaultSlowFactor: r.defaultSlowFactor,
-            videoSrc: r.videoSrc,
-            soundSrc: r.soundSrc,
-            frequency: r.frequency,
-            totalCount: r.totalCount,
-            countPer100ms: r.countPer100ms,
-            windowSeconds: r.windowSeconds,
-            audioDecoded: r.audioDecoded,
-            duration: r.duration,
-            effectiveDuration: r.effectiveDuration,
-            waveform: r.waveform,
-            activeStartRatio: r.activeStartRatio,
-            activeEndRatio: r.activeEndRatio,
-            timestamp: r.timestamp
-          };
-        });
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(serializable));
-    } catch (_err) {
-      // 忽略本地存储空间受限
+      rec.originalVideoUrl = null;
     }
   }
 
   /**
-   * 完整重置工作区至初始空白防剧透状态
+   * 刷新当前实验小组的 4 个独立上传槽位状态
+   */
+  function renderUploadSlots() {
+    const groupName = getSelectedGroupName();
+    let uploadedCount = 0;
+
+    LENGTHS.forEach(function (len) {
+      const slot = dom.slots[len];
+      // 优先匹配当前小组的记录；若无，则查找演示/任意最新该长度记录以供快速查看
+      const groupRec = state.records.find(function (r) {
+        return r.groupName === groupName && r.lengthCm === len;
+      });
+      const activeRec = state.records.find(function (r) { return r.id === state.activeRecordId; });
+      const displayRec = groupRec || (activeRec && activeRec.lengthCm === len ? activeRec : null);
+
+      if (groupRec) uploadedCount += 1;
+
+      const isActive = !!(displayRec && displayRec.id === state.activeRecordId);
+      slot.card.classList.toggle('has-record', !!displayRec);
+      slot.card.classList.toggle('is-active', isActive);
+
+      if (displayRec) {
+        slot.stateTag.textContent = isActive ? '当前查看' : '已上传';
+        slot.filename.textContent = displayRec.fileName;
+        slot.filename.title = displayRec.fileName;
+        slot.metrics.textContent = `${displayRec.pitchLabel} · ${displayRec.frequency.toFixed(1)} Hz · ${displayRec.totalCount} 次`;
+        slot.btnText.textContent = groupRec ? '替换视频' : '上传视频';
+        slot.viewBtn.hidden = false;
+      } else {
+        slot.stateTag.textContent = '未上传';
+        slot.filename.textContent = `点击上传或拖拽 ${len} cm 视频`;
+        slot.filename.title = '';
+        slot.metrics.textContent = '等待上传分析';
+        slot.btnText.textContent = '上传视频';
+        slot.viewBtn.hidden = true;
+      }
+    });
+
+    dom.groupUploadProgress.textContent = `本组已上传 ${uploadedCount} / 4`;
+  }
+
+  /**
+   * 完整重置工作区与同屏对比区回初始空白防剧透状态
    */
   function resetWorkspaceToBlank() {
     state.activeRecordId = null;
 
-    if (state.currentObjectUrl) {
-      URL.revokeObjectURL(state.currentObjectUrl);
-      state.currentObjectUrl = null;
-    }
-
-    // 重置左侧原速区
     dom.originalVideo.pause();
     dom.originalVideo.hidden = true;
     dom.originalVideo.removeAttribute('src');
+    dom.originalVideo.load();
 
     dom.demoOriginVideo.pause();
     dom.demoOriginVideo.hidden = true;
@@ -196,12 +202,9 @@
     dom.emptyUploadPrompt.hidden = false;
     dom.codecFallbackBanner.hidden = true;
     dom.btnPlayDemoSound.hidden = true;
-    dom.originStatusText.textContent = '请先选择小组与伸出长度，上传手机实验视频';
+    dom.originStatusText.textContent = '请在上方任一长度槽位上传手机实验视频';
     dom.activeSampleBadge.textContent = '等待上传视频';
-    dom.uploadPrimaryText.textContent = '点击选择或拖拽手机拍摄的视频';
-    dom.analysisProgress.hidden = true;
 
-    // 重置波形图与 3 张指标卡
     dom.waveformMeta.textContent = '等待上传视频';
     drawWaveform([], 0, 0, 5);
 
@@ -212,70 +215,31 @@
     dom.resultTotalCount.textContent = '--';
     dom.resultPer100ms.textContent = '每 100 毫秒约 -- 次';
 
-    // 重置右侧慢放区至空白待机态
     syncEngine.clearToIdle();
+    multiEngine.pause();
+    multiEngine.setLaneRecords({});
+    dom.multiSection.hidden = true;
+    dom.btnJumpMulti.hidden = true;
   }
 
-  function showDemoOriginVideo(lengthCm) {
-    const profile = global.AudioAnalyzer.getProfile(lengthCm);
-    dom.originalVideo.pause();
-    dom.originalVideo.hidden = true;
-    dom.emptyUploadPrompt.hidden = true;
-    dom.codecFallbackBanner.hidden = true;
-    dom.originStage.classList.remove('has-upload', 'is-empty');
-
-    dom.demoOriginVideo.hidden = false;
-    if (dom.demoOriginVideo.getAttribute('src') !== profile.videoSrc) {
-      dom.demoOriginVideo.setAttribute('src', profile.videoSrc);
-      dom.demoOriginVideo.load();
-    }
-    try {
-      dom.demoOriginVideo.playbackRate = 6.0;
-    } catch (_err) {
-      dom.demoOriginVideo.playbackRate = 4.0;
-    }
-    const p = dom.demoOriginVideo.play();
-    if (p && typeof p.catch === 'function') {
-      p.catch(function () {});
-    }
-
-    dom.originStatusText.textContent = `原速下尺子振动很快（${lengthCm} cm），肉眼难以数清`;
-    dom.btnPlayDemoSound.hidden = false;
-  }
-
-  function hideDemoOriginVideo() {
-    dom.demoOriginVideo.pause();
-    dom.demoOriginVideo.hidden = true;
-    dom.btnPlayDemoSound.hidden = true;
-  }
-
-  async function handleFileUpload(file) {
+  /**
+   * 在某个指定长度槽位上传学生真实手机视频
+   */
+  async function handleSlotFileUpload(file, lengthCm) {
     if (!file) return;
 
     const groupName = getSelectedGroupName();
-    const lengthCm = state.selectedLength;
+    const slot = dom.slots[lengthCm];
 
-    dom.uploadPrimaryText.textContent = `正在分析：${file.name}`;
-    dom.analysisProgress.hidden = false;
-    dom.analysisProgress.value = 10;
+    slot.progress.hidden = false;
+    slot.progress.value = 15;
+    slot.filename.textContent = `正在分析：${file.name}`;
 
-    hideDemoOriginVideo();
-    if (state.currentObjectUrl) {
-      URL.revokeObjectURL(state.currentObjectUrl);
-    }
-    state.currentObjectUrl = URL.createObjectURL(file);
-
-    dom.codecFallbackBanner.hidden = true;
-    dom.emptyUploadPrompt.hidden = true;
-    dom.originStage.classList.remove('is-empty');
-    dom.originStage.classList.add('has-upload');
-    dom.originalVideo.hidden = false;
-    dom.originalVideo.src = state.currentObjectUrl;
-    dom.originalVideo.load();
-    dom.originStatusText.textContent = `${groupName} 上传视频（${lengthCm} cm）`;
+    // 为当前上传的文件创建独立 Blob URL（绝不销毁其他槽位记录的 Blob URL）
+    const ownVideoUrl = URL.createObjectURL(file);
 
     const analysis = await global.AudioAnalyzer.analyzeVideoFile(file, lengthCm, function (pct) {
-      dom.analysisProgress.value = pct;
+      slot.progress.value = pct;
     });
 
     const record = Object.assign(
@@ -283,38 +247,43 @@
         id: 'rec-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
         groupName: groupName,
         fileName: file.name,
+        originalVideoUrl: ownVideoUrl,
         isDemo: false,
         timestamp: Date.now()
       },
       analysis
     );
 
+    // 仅替换同小组同长度的旧记录，并仅释放那一条旧记录的 Blob URL
     const existingIdx = state.records.findIndex(function (r) {
       return !r.isDemo && r.groupName === groupName && r.lengthCm === lengthCm;
     });
     if (existingIdx >= 0) {
+      revokeRecordUrl(state.records[existingIdx]);
       state.records[existingIdx] = record;
     } else {
       state.records.unshift(record);
     }
 
-    saveStoredRecords();
-    applyRecordToWorkspace(record, true);
-    renderComparisonArea();
+    slot.progress.hidden = true;
 
-    setTimeout(function () {
-      dom.analysisProgress.hidden = true;
-      dom.uploadPrimaryText.textContent = `已完成：${file.name}（点击可重新上传）`;
-    }, 300);
+    // 立即将当前激活视图切换至刚刚上传的这条记录
+    applyRecordToWorkspace(record);
+    renderAllViews();
 
-    announce(`${groupName} ${lengthCm}厘米实验分析完成：声音${record.pitchLabel}，每秒振动 ${record.frequency} 次，折算4秒振动 ${record.totalCount} 次。`);
+    announce(`${groupName} ${lengthCm}厘米视频上传分析完成：声音${record.pitchLabel}，每秒振动 ${record.frequency} 次，折算4秒振动 ${record.totalCount} 次。`);
   }
 
-  function applyRecordToWorkspace(record, keepUploadedLeftVideo) {
+  /**
+   * 切换并展示指定记录：
+   * - 若记录拥有自己上传的 originalVideoUrl，左侧必然播放该条记录的真实原视频（更新 src 并显式调用 load）
+   * - 右侧同步切换至对应长度的内置慢放视频并保持全局统一慢放倍数（默认 30 倍）
+   */
+  function applyRecordToWorkspace(record) {
+    if (!record) return;
     state.activeRecordId = record.id;
-    setSelectedLength(record.lengthCm);
 
-    const profile = global.AudioAnalyzer.getProfile(record.lengthCm);
+    // 若用户点击底部表格中某小组的记录，保持小组名同步方便对照槽位
     dom.activeSampleBadge.textContent = `${record.groupName} · ${record.lengthCm} cm`;
 
     dom.metricCardPitch.classList.remove('pitch-5', 'pitch-10', 'pitch-15', 'pitch-20');
@@ -328,18 +297,86 @@
     dom.waveformMeta.textContent = '已自动定位清晰发声段';
     drawWaveform(record.waveform, record.activeStartRatio, record.activeEndRatio, record.lengthCm);
 
-    if (!keepUploadedLeftVideo) {
-      showDemoOriginVideo(record.lengthCm);
+    // 左侧原视频区：优先展示该记录自己上传的真实视频
+    dom.emptyUploadPrompt.hidden = true;
+    dom.codecFallbackBanner.hidden = true;
+    dom.originStage.classList.remove('is-empty');
+
+    if (record.originalVideoUrl) {
+      dom.demoOriginVideo.pause();
+      dom.demoOriginVideo.hidden = true;
+      dom.btnPlayDemoSound.hidden = true;
+
+      dom.originStage.classList.add('has-upload');
+      dom.originalVideo.hidden = false;
+      dom.originalVideo.pause();
+      dom.originalVideo.setAttribute('src', record.originalVideoUrl);
+      dom.originalVideo.load();
+      dom.originStatusText.textContent = `${record.groupName} · ${record.fileName}（${record.lengthCm} cm）`;
+    } else {
+      // 演示样本无本地实拍文件时，左侧使用同源实拍高速模糊预览 + 实录音频试听
+      const profile = global.AudioAnalyzer.getProfile(record.lengthCm);
+      dom.originalVideo.pause();
+      dom.originalVideo.hidden = true;
+      dom.originalVideo.removeAttribute('src');
+      dom.originStage.classList.remove('has-upload');
+
+      dom.demoOriginVideo.hidden = false;
+      dom.demoOriginVideo.setAttribute('src', profile.videoSrc);
+      dom.demoOriginVideo.load();
+      try { dom.demoOriginVideo.playbackRate = 6.0; } catch (_e) { dom.demoOriginVideo.playbackRate = 4.0; }
+      const p = dom.demoOriginVideo.play();
+      if (p && typeof p.catch === 'function') p.catch(function () {});
+
+      dom.originStatusText.textContent = `原速下尺子振动很快（${record.lengthCm} cm），肉眼难以数清`;
+      dom.btnPlayDemoSound.hidden = false;
     }
 
-    // 切换或加载不同长度记录时，自动切到该长度推荐的默认慢放倍数
+    // 右侧慢放显微镜：切换至该记录对应长度与频率，保持统一全局慢放倍数（默认 30 倍）
     syncEngine.configure({
       lengthCm: record.lengthCm,
       frequency: record.frequency,
-      slowFactor: record.defaultSlowFactor || profile.defaultSlowFactor,
-      autoReset: true
+      autoReset: true,
+      autoPlay: true
     });
-    syncEngine.play();
+  }
+
+  /**
+   * 同步更新「四长度同屏同步慢放对比」面板
+   */
+  function renderMultiComparePanel() {
+    const distinctLengths = new Set(state.records.map(function (r) { return r.lengthCm; }));
+    const unlocked = distinctLengths.size >= 2;
+
+    dom.multiSection.hidden = !unlocked;
+    dom.btnJumpMulti.hidden = !unlocked;
+
+    if (!unlocked) {
+      multiEngine.pause();
+      multiEngine.setLaneRecords({});
+      return;
+    }
+
+    const curGroup = getSelectedGroupName();
+    const mapByLength = {};
+    LENGTHS.forEach(function (len) {
+      // 优先取当前小组该长度的真实上传记录；否则取全部记录中该长度的最新记录
+      const preferred = state.records.find(function (r) {
+        return r.groupName === curGroup && r.lengthCm === len;
+      });
+      const fallback = state.records.find(function (r) {
+        return r.lengthCm === len;
+      });
+      mapByLength[len] = preferred || fallback || null;
+    });
+
+    multiEngine.setLaneRecords(mapByLength);
+  }
+
+  function renderAllViews() {
+    renderUploadSlots();
+    renderMultiComparePanel();
+    renderComparisonArea();
   }
 
   function drawWaveform(bars, activeStart, activeEnd, lengthCm) {
@@ -363,12 +400,7 @@
     ctx.fillStyle = 'rgba(2, 132, 199, 0.08)';
     ctx.fillRect(sx, 0, Math.max(8, ex - sx), H);
 
-    const waveColors = {
-      5: '#e11d48',
-      10: '#f97316',
-      15: '#0284c7',
-      20: '#10b981'
-    };
+    const waveColors = { 5: '#e11d48', 10: '#f97316', 15: '#0284c7', 20: '#10b981' };
     const activeColor = waveColors[lengthCm] || '#0284c7';
     const inactiveColor = '#cbd5e1';
 
@@ -418,7 +450,7 @@
       const td = document.createElement('td');
       td.colSpan = 6;
       td.textContent = state.records.length === 0
-        ? '暂无实验记录，请先选择小组与伸出长度并上传手机实验视频。'
+        ? '暂无实验记录，请在上方对应长度槽位上传手机实验视频。'
         : `当前「${state.activeFilter} cm」筛选下暂无实验记录。`;
       tr.appendChild(td);
       dom.recordsTbody.appendChild(tr);
@@ -462,7 +494,8 @@
       btnView.textContent = '慢放查看';
       btnView.setAttribute('aria-label', `慢放查看 ${rec.groupName} ${rec.lengthCm} 厘米实验`);
       btnView.addEventListener('click', function () {
-        applyRecordToWorkspace(rec, false);
+        applyRecordToWorkspace(rec);
+        renderUploadSlots();
         renderComparisonArea();
       });
 
@@ -473,17 +506,17 @@
       btnDel.setAttribute('aria-label', `删除 ${rec.groupName} ${rec.lengthCm} 厘米记录`);
       btnDel.addEventListener('click', function () {
         const wasActive = rec.id === state.activeRecordId;
+        revokeRecordUrl(rec);
         state.records = state.records.filter(function (item) {
           return item.id !== rec.id;
         });
-        saveStoredRecords();
         if (state.records.length === 0) {
           resetWorkspaceToBlank();
         } else if (wasActive) {
-          applyRecordToWorkspace(state.records[0], false);
+          applyRecordToWorkspace(state.records[0]);
         }
-        renderComparisonArea();
-        announce(`已删除 ${rec.groupName} 的记录。`);
+        renderAllViews();
+        announce(`已删除 ${rec.groupName} ${rec.lengthCm} 厘米的记录。`);
       });
 
       actWrap.appendChild(btnView);
@@ -553,12 +586,7 @@
     const slotW = plotW / n;
     const barW = Math.min(48, Math.max(16, slotW * 0.58));
 
-    const colorMap = {
-      5: '#e11d48',
-      10: '#f97316',
-      15: '#0284c7',
-      20: '#10b981'
-    };
+    const colorMap = { 5: '#e11d48', 10: '#f97316', 15: '#0284c7', 20: '#10b981' };
 
     list.forEach(function (rec, idx) {
       const cx = pad.left + idx * slotW + slotW / 2;
@@ -596,9 +624,6 @@
     });
   }
 
-  /**
-   * 防剧透机制：仅当已记录数据包含 >= 2 种不同伸出长度时，才动态计算并展示实验规律总结
-   */
   function renderScienceConclusion() {
     const distinctLengths = new Set(state.records.map(function (r) { return r.lengthCm; }));
     if (distinctLengths.size < 2) {
@@ -638,7 +663,7 @@
       return;
     }
 
-    const header = ['小组名称', '伸出长度(cm)', '声音高低', '振动快慢', '每秒振动(Hz)', '折算4秒振动次数', '每100毫秒振动次数'];
+    const header = ['小组名称', '伸出长度(cm)', '声音高低', '振动快慢', '每秒振动(Hz)', '折算4秒振动次数', '每100毫秒振动次数', '视频文件名'];
     const rows = state.records.map(function (r) {
       return [
         r.groupName,
@@ -647,7 +672,8 @@
         r.pitchDesc,
         r.frequency.toFixed(1),
         r.totalCount,
-        r.countPer100ms.toFixed(1)
+        r.countPer100ms.toFixed(1),
+        r.fileName || ''
       ];
     });
 
@@ -673,61 +699,78 @@
     dom.groupSelect.addEventListener('change', function () {
       const isCustom = dom.groupSelect.value === '__custom__';
       dom.groupCustomInput.hidden = !isCustom;
-      if (isCustom) {
-        dom.groupCustomInput.focus();
-      }
+      if (isCustom) dom.groupCustomInput.focus();
+      renderUploadSlots();
+      renderMultiComparePanel();
     });
 
-    dom.lengthButtons.forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        const len = Number(btn.dataset.length);
-        setSelectedLength(len);
+    dom.groupCustomInput.addEventListener('input', function () {
+      renderUploadSlots();
+    });
 
-        // 空白防剧透态下（尚无记录），仅更新所选长度，不自动播放内置视频或剧透数据
-        if (state.records.length === 0) {
-          return;
+    // 绑定 4 个独立上传槽位事件（文件选择、拖拽上传、点击查看此组）
+    LENGTHS.forEach(function (len) {
+      const slot = dom.slots[len];
+
+      slot.fileInput.addEventListener('change', function (e) {
+        const file = e.target.files && e.target.files[0];
+        if (file) {
+          handleSlotFileUpload(file, len);
         }
+        // 每次上传后必须清空 value，保证同文件或换文件均可连续触发
+        slot.fileInput.value = '';
+      });
 
-        // 已有记录且处于演示/回看状态时，联动切换至该长度对应记录与推荐默认慢放倍数
-        const matched = state.records.find(function (r) { return r.lengthCm === len; });
-        if (matched && dom.originalVideo.hidden) {
-          applyRecordToWorkspace(matched, false);
+      ['dragenter', 'dragover'].forEach(function (evName) {
+        slot.card.addEventListener(evName, function (e) {
+          e.preventDefault();
+          slot.card.classList.add('is-dragover');
+        });
+      });
+
+      ['dragleave', 'drop'].forEach(function (evName) {
+        slot.card.addEventListener(evName, function (e) {
+          e.preventDefault();
+          slot.card.classList.remove('is-dragover');
+        });
+      });
+
+      slot.card.addEventListener('drop', function (e) {
+        const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+        if (file) {
+          handleSlotFileUpload(file, len);
+        }
+      });
+
+      function activateSlotRecord() {
+        const groupName = getSelectedGroupName();
+        const rec = state.records.find(function (r) {
+          return r.groupName === groupName && r.lengthCm === len;
+        }) || state.records.find(function (r) {
+          return r.lengthCm === len;
+        });
+        if (rec) {
+          applyRecordToWorkspace(rec);
+          renderUploadSlots();
           renderComparisonArea();
         }
-      });
-    });
-
-    dom.uploadInput.addEventListener('change', function (e) {
-      const file = e.target.files && e.target.files[0];
-      if (file) {
-        handleFileUpload(file);
-        dom.uploadInput.value = '';
       }
-    });
 
-    ['dragenter', 'dragover'].forEach(function (evName) {
-      dom.uploadDropzone.addEventListener(evName, function (e) {
-        e.preventDefault();
-        dom.uploadDropzone.classList.add('is-dragover');
+      slot.viewBtn.addEventListener('click', function (e) {
+        e.stopPropagation();
+        activateSlotRecord();
       });
-    });
 
-    ['dragleave', 'drop'].forEach(function (evName) {
-      dom.uploadDropzone.addEventListener(evName, function (e) {
-        e.preventDefault();
-        dom.uploadDropzone.classList.remove('is-dragover');
+      slot.card.addEventListener('click', function (e) {
+        if (e.target.closest('label') || e.target.closest('input') || e.target.closest('button')) {
+          return;
+        }
+        activateSlotRecord();
       });
-    });
-
-    dom.uploadDropzone.addEventListener('drop', function (e) {
-      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (file) {
-        handleFileUpload(file);
-      }
     });
 
     dom.originalVideo.addEventListener('error', function () {
-      if (!dom.originalVideo.hidden) {
+      if (!dom.originalVideo.hidden && dom.originalVideo.getAttribute('src')) {
         dom.codecFallbackBanner.hidden = false;
       }
     });
@@ -739,25 +782,28 @@
       }
     });
 
+    dom.btnJumpMulti.addEventListener('click', function () {
+      if (!dom.multiSection.hidden) {
+        dom.multiSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+
     dom.btnLoadDemo.addEventListener('click', function () {
       const demoList = global.AudioAnalyzer.getDemoDataset();
       const userRecords = state.records.filter(function (r) { return !r.isDemo; });
       state.records = userRecords.concat(demoList);
-      applyRecordToWorkspace(demoList[0], false);
-      renderComparisonArea();
+      applyRecordToWorkspace(demoList[0]);
+      renderAllViews();
       announce('已加载覆盖 5、10、15、20 厘米共 8 组演示数据。');
     });
 
     dom.btnPlayDemoSound.addEventListener('click', function () {
-      if (!state.activeRecordId) return;
-      const current = state.records.find(function (r) {
-        return r.id === state.activeRecordId && r.lengthCm === state.selectedLength;
-      });
-      const len = state.selectedLength;
-      const freq = current ? current.frequency : global.AudioAnalyzer.getProfile(len).centerFreq;
-      global.AudioAnalyzer.playRulerSound(freq, len, dom.demoRulerAudio);
+      const current = state.records.find(function (r) { return r.id === state.activeRecordId; });
+      if (!current) return;
+      global.AudioAnalyzer.playRulerSound(current.frequency, current.lengthCm, dom.demoRulerAudio);
     });
 
+    // 右侧单路慢放控制
     dom.btnSlowPlay.addEventListener('click', function () {
       if (!syncEngine.isReady) return;
       syncEngine.togglePlay();
@@ -784,6 +830,7 @@
       btn.addEventListener('click', function () {
         const unit = btn.dataset.unit;
         syncEngine.setTimeUnit(unit);
+        multiEngine.setTimeUnit(unit);
         dom.unitButtons.forEach(function (u) {
           const active = u.dataset.unit === unit;
           u.classList.toggle('is-active', active);
@@ -792,6 +839,22 @@
       });
     });
 
+    // 四长度同屏同步对比控制
+    dom.btnMultiPlay.addEventListener('click', function () {
+      multiEngine.togglePlay();
+    });
+
+    dom.btnMultiReset.addEventListener('click', function () {
+      multiEngine.reset();
+    });
+
+    dom.multiSpeedButtons.forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        multiEngine.setSlowFactor(Number(btn.dataset.multiSpeed));
+      });
+    });
+
+    // 底部筛选、导出与清空
     dom.filterButtons.forEach(function (btn) {
       btn.addEventListener('click', function () {
         state.activeFilter = btn.dataset.filter;
@@ -807,10 +870,10 @@
     dom.btnExportCsv.addEventListener('click', exportRecordsCsv);
 
     dom.btnClearRecords.addEventListener('click', function () {
+      state.records.forEach(revokeRecordUrl);
       state.records = [];
-      saveStoredRecords();
       resetWorkspaceToBlank();
-      renderComparisonArea();
+      renderAllViews();
       announce('已清空所有实验记录，页面已恢复初始空白状态。');
     });
 
@@ -841,9 +904,17 @@
     });
   }
 
+  function updateMultiCompareUi(multiState) {
+    dom.btnMultiPlayLabel.textContent = multiState.isPlaying ? '同步暂停' : '同步开始';
+    dom.multiSpeedButtons.forEach(function (btn) {
+      const active = Number(btn.dataset.multiSpeed) === multiState.slowFactor;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
   function init() {
     cacheDom();
-    loadStoredRecords();
 
     syncEngine = new global.VideoSync.SlowMotionSyncEngine({
       videoEl: dom.slowVideo,
@@ -859,14 +930,28 @@
       onStateChange: updateSlowPlaybackUi
     });
 
-    bindEvents();
+    const multiLanes = {};
+    LENGTHS.forEach(function (len) {
+      multiLanes[len] = {
+        tileEl: document.querySelector(`.multi-tile[data-multi-length="${len}"]`),
+        videoEl: document.getElementById(`multi-video-${len}`),
+        emptyEl: document.getElementById(`multi-empty-${len}`),
+        metaEl: document.getElementById(`multi-meta-${len}`),
+        countEl: document.getElementById(`multi-count-${len}`),
+        rateTextEl: document.getElementById(`multi-rate-${len}`)
+      };
+    });
 
-    if (state.records.length > 0) {
-      applyRecordToWorkspace(state.records[0], false);
-    } else {
-      resetWorkspaceToBlank();
-    }
-    renderComparisonArea();
+    multiEngine = new global.VideoSync.MultiCompareSyncEngine({
+      timerValEl: dom.multiTimerVal,
+      timerUnitEl: dom.multiTimerUnit,
+      lanes: multiLanes,
+      onStateChange: updateMultiCompareUi
+    });
+
+    bindEvents();
+    resetWorkspaceToBlank();
+    renderAllViews();
   }
 
   if (document.readyState === 'loading') {

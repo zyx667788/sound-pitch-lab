@@ -18,7 +18,6 @@
       minFreq: 105.0,
       maxFreq: 120.0,
       centerFreq: 112.5,
-      defaultSlowFactor: 50,
       videoSrc: 'assets/ruler_5cm_slow.mp4',
       soundSrc: 'assets/ruler_5cm_sound.mp3',
       colorKey: '5'
@@ -30,7 +29,6 @@
       minFreq: 58.0,
       maxFreq: 66.0,
       centerFreq: 62.0,
-      defaultSlowFactor: 20,
       videoSrc: 'assets/ruler_10cm_slow.mp4',
       soundSrc: 'assets/ruler_10cm_sound.mp3',
       colorKey: '10'
@@ -42,7 +40,6 @@
       minFreq: 31.0,
       maxFreq: 36.0,
       centerFreq: 33.5,
-      defaultSlowFactor: 20,
       videoSrc: 'assets/ruler_15cm_slow.mp4',
       soundSrc: 'assets/ruler_15cm_sound.mp3',
       colorKey: '15'
@@ -54,7 +51,6 @@
       minFreq: 17.0,
       maxFreq: 20.0,
       centerFreq: 18.5,
-      defaultSlowFactor: 10,
       videoSrc: 'assets/ruler_20cm_slow.mp4',
       soundSrc: 'assets/ruler_20cm_sound.mp3',
       colorKey: '20'
